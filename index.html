@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Antimons Spiel</title>
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+body{margin:0;min-height:100vh;padding:16px;box-sizing:border-box;background:#1d3129 repeating-linear-gradient(90deg,transparent 0 38px,#ffffff08 38px 40px);color:#2b2118;font:19px/1.55 'IM Fell English',Georgia,serif}
+main{max-width:560px;margin:auto;background:#e8dab5;padding:24px 20px;box-shadow:0 0 60px #6b4a2066 inset,0 12px 30px #0008}
+h1{font-size:2rem;line-height:1.15;margin:0 0 12px;text-align:center}
+.seal{width:64px;height:64px;margin:0 auto 12px;border-radius:50%;background:#8c1c13;color:#f3dfc0;display:grid;place-items:center;font-size:34px;box-shadow:0 0 0 5px #a4352a}
+.note{font-family:'Special Elite',monospace;font-size:1rem;background:#f4ebd0;padding:14px;margin:14px 0}
+input,button{font:1.05rem 'Special Elite',monospace;padding:10px;width:100%;box-sizing:border-box;margin-top:8px;border:2px solid #2b2118;background:#fbf5e3;color:#2b2118}
+button{background:#2b2118;color:#f4ebd0;cursor:pointer}
+button.hint{background:none;color:#2b2118;border-style:dashed}
+.men{display:flex;flex-wrap:wrap;gap:2px;justify-content:center;margin:4px 0 12px}
+.map{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;font-size:.85rem;text-align:center}
+.map div{border:1px solid #2b2118;padding:12px 2px;background:#f4ebd0}
+#msg{color:#8c1c13;min-height:1.5em;text-align:center}
+#time{text-align:right;font-family:'Special Elite',monospace}
+.flags{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;text-align:center}.flags figure{margin:0}.flags img{width:100%;border:1px solid #2b2118}
+</style>
+</head>
+<body>
+<main>
+<div id="time"></div>
+<div class="seal">A</div>
+<div id="view"></div>
+<p id="msg" aria-live="polite"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script>
+// HIER ANPASSEN
+const FOTOWORT = "NOSTALGIE";
+const NAME = "Detektiv";
+const FINALE = "Du hast Antimon geschlagen. Jetzt darfst du den letzten Brief öffnen: Darin wartet dein Geschenk.";
+
+// Strichmännchen: linker Arm, rechter Arm, linkes Bein, rechtes Bein
+const POSE={H:"0022",O:"2200",L:"0211",M:"2011",E:"1102",S:"1120",W:"0100",A:"2102",T:"1021",N:"2220"};
+const ARM=[[-16,-12],[-18,2],[-10,16]], LEG=[[-7,22],[-17,16],[-16,2]];
+const man=c=>{const p=POSE[c],l=(y,[x,dy],s)=>`M25 ${y}l${x*s} ${dy}`;
+return `<svg width="46" height="70" viewBox="0 0 50 70" fill="none" stroke="#2b2118" stroke-width="3" stroke-linecap="round"><circle cx="25" cy="10" r="7"/><path d="M25 17V42 ${l(25,ARM[p[0]],1)} ${l(25,ARM[p[1]],-1)} ${l(42,LEG[p[2]],1)} ${l(42,LEG[p[3]],-1)}"/></svg>`};
+const men=w=>`<div class="men">${[...w].map(man).join("")}</div>`;
+const places=["Camden","British Museum","King’s Cross","Islington","Baker Street","Soho","Holborn","White­chapel","Hyde Park","Big Ben","Covent Garden","Tower Bridge","Chelsea","Victoria","Waterloo","Green­wich"];
+
+const FLAGS=[["ro","C"],["at","R"],["pt","E"],["ci","A"],["lv","L"],["bg","H"],["td","T"],["ie","D"],["hu","S"],["be","O"]];
+const COL={ro:"v #002b7f #fcd116 #ce1126",at:"h #ed2939 #fff #ed2939",ci:"v #f77f00 #fff #009e60",lv:"h #9e3039 #9e3039 #fff #9e3039 #9e3039",bg:"h #fff #00966e #d62612",td:"v #002664 #fecb00 #c60c30",ie:"v #169b62 #fff #ff883e",hu:"h #ce2939 #fff #477050",be:"v #000 #fdda24 #ef3340",pt:"v #046a38 #046a38 #da291c #da291c #da291c"};
+function flagge(c){const[d,...f]=COL[c].split(" "),n=f.length;
+return `<svg viewBox="0 0 60 40" width="100%" style="border:1px solid #2b2118" role="img" aria-label="Flagge">${f.map((x,k)=>d=="v"?`<rect x="${k*60/n}" width="${60/n+.3}" height="40" fill="${x}"/>`:`<rect y="${k*40/n}" width="60" height="${40/n+.3}" fill="${x}"/>`).join("")}${c=="pt"?'<circle cx="24" cy="20" r="8" fill="#ffe900"/><circle cx="24" cy="20" r="4" fill="#da291c"/>':""}</svg>`}
+/* Noten: Stufe 0 = E (unterste Linie); q Viertel, p punktiert, a Achtel, h Halbe */
+const A="2a 2a|6q 2q 5q|4h 2a 2a",B="3q 2q 3q|5h 2a 2a",C="9q 5q 5q|4q 3q 8a 8a",D="4q 5q 6q|5h";
+function noten(z,takt){let o=[20,30,40,50,60].map(y=>`<path d="M5 ${y}H355"/>`).join("")+'<path fill="none" stroke-width="2" d="M22 50c-4-7 8-10 10-1c2 11-17 14-19 1c-2-13 18-19 17-33c-1-10-10-4-8 6l7 46c2 10-10 11-11 4"/>',x=takt?70:52;
+if(takt)o+='<g stroke="none" font-family="serif" font-weight="bold" font-size="22" text-anchor="middle"><text x="46" y="39">3</text><text x="46" y="59">4</text></g>';
+z.split("|").forEach((t,k,alle)=>{const ns=t.split(" ");ns.forEach((n,j)=>{const d=n.slice(-1),y=60-parseInt(n)*5;
+if(y>=70)o+=`<path d="M${x-11} 70h22"/>`;
+o+=`<ellipse cx="${x}" cy="${y}" rx="6" ry="4.5" fill="${d=="h"?"none":"#2b2118"}"/><path d="M${x+6} ${y}v-28" stroke-width="1.5"/>`;
+if(d=="a"&&ns[j+1]==n)o+=`<path d="M${x+6} ${y-27}h28" stroke-width="4"/>`;
+x+=d=="h"?44:d=="a"?28:36});
+o+=`<path d="M${x-13} 20V60"/>`;x+=8});
+return `<svg viewBox="0 -15 360 100" width="100%" stroke="#2b2118" fill="#2b2118" aria-label="Notenzeile">${o}</svg>`}
+const levels=[
+{t:"Der Brief",h:`<div class="note">Kaum zu fassen, ${NAME}!<br>Der Kuchen steht bereit.<br>Nur fehlt Ihr Geschenk.<br>Die Zeit drängt, also rätsel fleißig mit.<br>Heute entscheidet sich, ob du der Aufgabe gewachsen bist.<br>Niemand hat bisher das Geheimnis gelüftet.</div><p>Bringe LICHT ins Dunkle, ${NAME}! Die Antwort steckt im Brief.</p>`,a:["kerzen"],tip:["Nehme aus jeder Zeile genau einen Buchstaben – die richtige Reihenfolge führt dich ans Ziel.","Was darf auf einem Geburtstagskuchen nicht fehlen?"],r:"Im Kerzenschein liest du: Die erste Ziffer ist 1."},
+{t:"Die tanzenden Männchen",h:`<p>Holmes hat zwei Wörter bereits entschlüsselt:</p>HOLMES${men("HOLMES")}WATSON${men("WATSON")}<p>Antimons Nachricht: Wo sollst du suchen?</p>${men("MANTEL")}`,a:["mantel"],tip:"Vergleiche jede Figur mit den beiden bekannten Wörtern.",r:"Im Mantel steckt ein Zettel: Die zweite Ziffer ist 8."},
+{t:"Antimons Fluchtroute",h:`<p>Antimon floh durch sechs Länder, in der Reihenfolge der Zahlen. In jedem hinterließ er die passende Flagge mit einem Buchstaben. Doch Vorsicht, einige Flaggen sind falsche Fährten.</p><svg id="karte" viewBox="0 0 500 440" width="100%" role="img" aria-label="Europakarte mit sechs markierten Ländern"></svg><div class="flags">${FLAGS.map(([c,x])=>`<figure>${flagge(c)}<figcaption>${x}</figcaption></figure>`).join("")}</div><p>Welches Wort ergibt die Route?</p>`,a:["dolche"],tip:"Erst die Länder auf der Karte benennen, dann die Flaggen. Achte auf die Richtung der Streifen und die Reihenfolge der Farben.",r:"Hinter einer Kiste mit Dolchen steht es: Die dritte Ziffer ist 9."},
+{t:"Das Orakel",h:`<p><b>Antimon hat sich auf den Olymp geflüchtet!</b></p><p>Fünf Götter und Kreaturen der griechischen Mythologie hüten sein Geheimnis. Doch sie sprechen nur in Rätseln. Finde heraus, wer oder was sich hinter den rätselhaften Aussagen verbirgt.</p><div class="note">1. Ich wollte hoch hinaus und wagte mich zu nah an die Sonne – obwohl mein Vater mich ausdrücklich gewarnt hatte. Die Rechnung dafür war hoch.<br><i>Position: Anzahl meiner Flügel.</i><br><br>2. Auf dem Olymp herrscht das Patriarchat: Zeus bestimmt, Poseidon protzt und Hades schmollt. Als Göttin habe ich von dieser Männerwirtschaft gehörig die Nase voll. Ich brauche keinen Mann an meiner Seite – nur Pfeil und Bogen!<br><i>Position: Wie viele Kinder hatte meine Mutter?</i><br><br>3. Mein Reich ist nass, mein Temperament explosiv. Selbst die Erde erzittert, wenn ich meinen Willen durchsetze.<br><i>Position: Anzahl der Spitzen meiner Waffe, wenn eine abknickt.</i><br><br>4. Ich bin ein treuer Begleiter eines Halbgottes und sehe meist ziemlich unscheinbar aus. Doch im entscheidenden Moment bin ich immer zur Stelle, du kannst mich fast nicht verlieren.<br><i>Position: Anzahl der Buchstaben im Namen meines Besitzers.</i><br><br>5. Ich schwöre beim Styx, ich habe den wohl undankbarsten Job der Unterwelt. Feierabend gibt es nicht, die Kundschaft ist mies gelaunt und mein Chef versteht keinen Spaß.<br><i>Position: Wie viele Welten liegen an meinem Arbeitsplatz?</i></div><p>Was gebührt dem Geburtstagskind?</p>`,a:["krone"],tip:"Nimm aus jedem Namen den Buchstaben an der genannten Position. Die fünf Buchstaben ergeben das Wort.",r:"Das Orakel spricht: Die vierte Ziffer ist 3."},
+{t:"Die stumme Botschaft",h:`<p>Öffne Brief 2. Allein sagt kein Blatt etwas. Löse, was sich zeigt, nach i auf.</p>`,a:["i<3u"],tip:"Lege alle drei Blätter deckungsgleich ans Fenster. Beim Teilen durch eine negative Zahl dreht sich das Zeichen um.",r:"Wie charmant. Die fünfte Ziffer ist 7."},
+{t:"Erinnerungen",h:`<p>Öffne Brief Nummer 3. Bringe die Erinnerungen in die richtige zeitliche Reihenfolge und dreh sie dann um.</p>`,a:[FOTOWORT.toLowerCase()],tip:"Denk an Jahreszeiten, Frisuren und wo ihr damals wart.",r:"Elementar! Die sechste Ziffer ist 2."},
+{t:"Holmes’ Geige",h:`<p>Holmes spielt ein Stück für dich, doch er greift einige Male absichtlich daneben. Die falschen Töne verraten, wo er auf dich wartet.</p>${[A,B,C,D].map((z,k)=>noten(z,k==0)).join("")}<p>Wo wartet er?</p>`,a:["dach"],tip:"Es ist „Happy Birthday“, hier beginnend auf G. Vergleiche Ton für Ton und notiere die Namen der falschen Noten.",r:"Auf dem Dach liegt sein Geigenkasten: Die siebte Ziffer ist 4."},
+{t:"Der Tresor",h:`<p>Antimons letzte Formel. Trage deine sieben Ziffern <b>rückwärts</b> in die Lücken ein, die zuletzt gefundene zuerst. Das Ergebnis öffnet den Tresor.</p><div class="note" style="text-align:center;font-size:1.3rem">(□ − □) × □ × □ − □ − □ + □ = ?</div>`,a:["26"],tip:"Die erste Lücke gehört der Ziffer aus Holmes’ Geige, die letzte der Ziffer aus dem Brief. Punkt vor Strich!",r:""}];
+
+const ROUTE=[["372",-8,53.2],["056",4.6,50.6],["428",25,56.9],["642",25,45.9],["100",25.3,42.7],["620",-8,39.7]];
+async function karte(){const svg=d3.select("#karte");if(svg.empty())return;
+try{const w=await d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json");
+const p=d3.geoMercator().center([10,51]).scale(520).translate([250,220]);
+svg.selectAll("path").data(topojson.feature(w,w.objects.countries).features).join("path").attr("d",d3.geoPath(p)).attr("fill",d=>ROUTE.some(r=>r[0]===d.id)?"#8c1c13":"#f4ebd0").attr("stroke","#2b2118").attr("stroke-width",.6);
+ROUTE.forEach(([,x,y],n)=>{const[a,b]=p([x,y]);svg.append("circle").attr("cx",a).attr("cy",b).attr("r",11).attr("fill","#fff");svg.append("text").attr("x",a).attr("y",b+5).attr("text-anchor","middle").attr("font-size",15).text(n+1)})}
+catch(e){msg.textContent="Die Karte lädt nicht. Bitte Seite neu laden."}}
+let i=-1,start;
+const view=document.getElementById("view"),msg=document.getElementById("msg");
+const el=id=>document.getElementById(id);
+function show(html){view.innerHTML=html;msg.textContent="";scrollTo(0,0)}
+function level(){const l=levels[i];let n=0;setTimeout(karte);
+show(`<h1>${l.t}</h1>${l.h}<input id="in" aria-label="Antwort" placeholder="Deine Antwort" autocomplete="off"><button id="ok">Antwort prüfen</button><button class="hint" id="tip">Holmes um Rat fragen</button>`);
+const check=()=>{const v=el("in").value.toLowerCase().replace(/[^a-z0-9<]/g,"");
+if(!l.a.includes(v)){msg.textContent="Antimon lacht. Versuch es noch einmal.";return}
+i++;if(i<levels.length)richtig();else finish()};
+el("ok").onclick=check;el("in").onkeydown=e=>{if(e.key=="Enter")check()};
+if(i>0)zurueck(richtig);
+el("tip").onclick=()=>msg.textContent=[].concat(l.tip)[Math.min(n++,[].concat(l.tip).length-1)]}
+function konfetti(){const c=["#d4a017","#8c1c13","#1f6f54","#2456a6","#e86a92"];
+for(let k=0;k<180;k++){const d=document.createElement("i"),w=6+Math.random()*7;
+d.style.cssText=`position:fixed;top:-20px;left:${Math.random()*100}vw;width:${w}px;height:${w*1.6}px;background:${c[k%5]};pointer-events:none;z-index:9`;
+document.body.appendChild(d);
+d.animate([{transform:"translate(0,0) rotate(0)"},{transform:`translate(${Math.random()*160-80}px,110vh) rotate(${Math.random()*1080}deg)`}],{duration:2500+Math.random()*2500,delay:Math.random()*2000,fill:"forwards"}).onfinish=()=>d.remove()}}
+function zurueck(f){view.insertAdjacentHTML("beforeend",'<button class="hint">← Zurück</button>');view.lastElementChild.onclick=f}
+function richtig(){show(`<h1>Richtig!</h1><div class="note">${levels[i-1].r}</div><p>Notiere dir die Ziffer.</p><button onclick="level()">Weiter ermitteln</button>`);zurueck(()=>{i--;level()})}
+function finish(){konfetti();clearInterval(timer);show(`<div style="text-align:center;font-size:3rem">🎉🎂🎁</div><h1>Der Tresor ist offen!</h1><h1 style="color:#8c1c13">Alles Gute zum Geburtstag!</h1><p>Glänzend kombiniert, ${NAME}! Antimon ist geschlagen.</p><div class="note">${FINALE}</div>`);zurueck(()=>{i--;level()})}
+let timer;
+show(`<h1>Antimons Spiel</h1><p>Alles Gute zum Geburtstag!<br>London, 1895: Professor Antimon hat dein Geschenk gestohlen und in seinem Tresor eingeschlossen. Sherlock Holmes ist verhindert. Jetzt ermittelst du.</p><p>Halte Stift und Papier bereit.</p><button id="go">Fall annehmen</button>`);
+el("go").onclick=()=>{start=Date.now();timer=setInterval(()=>{const s=Math.floor((Date.now()-start)/1000);el("time").textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0")},1000);i=0;level()};
+</script>
+</body>
+</html>
